@@ -73,6 +73,12 @@ struct ContentView: View {
                             }
                         }
                     }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: { showOnboarding = true }) {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.white.opacity(0.7))
+                        }
+                    }
                 }
                 .alert("Nieuwe klas", isPresented: $showingAddClass) {
                     TextField("bv. 6A Wiskunde", text: $newClassName)
@@ -101,7 +107,7 @@ struct ContentView: View {
         .allowsHitTesting(!showOnboarding)
         
         if showOnboarding {
-            OnboardingView(showOnboarding: $showOnboarding)
+            OnboardingView(showOnboarding: $showOnboarding, store: store)
                 .transition(.opacity)
                 .animation(.easeInOut(duration: 0.3), value: showOnboarding)
         }

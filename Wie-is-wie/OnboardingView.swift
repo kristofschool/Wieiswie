@@ -3,6 +3,7 @@ import SwiftUI
 struct OnboardingView: View {
     @Binding var showOnboarding: Bool
     @AppStorage("showOnboardingAtStartup") var showAtStartup: Bool = true
+    var store: ClassStore
 
     var body: some View {
         ZStack {
@@ -114,7 +115,26 @@ struct OnboardingView: View {
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-
+                    Button(action: {
+                        // Verwijder bestaande demoklas als die er al is
+                        if let idx = store.classes.firstIndex(where: { $0.name == "🎓 Demoklas" }) {
+                            store.deleteClass(at: IndexSet(integer: idx))
+                        }
+                        store.createDemoClass()
+                        showOnboarding = false
+                    }) {
+                        Text("Demoklas opnieuw laden")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color(hex: "4FC3F7"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Color(hex: "4FC3F7").opacity(0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(Color(hex: "4FC3F7").opacity(0.3), lineWidth: 1)
+                            )
+                    }
                     Toggle(isOn: $showAtStartup) {
                         Text("Toon bij opstarten")
                             .font(.system(size: 14))
