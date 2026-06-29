@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WK Bracket — Live</title>
+<meta name="description" content="Interactief cirkelvormig WK-voetbalschema dat zich live actualiseert via internet.">
+<style>
+  :root{
+    --bg:#181818;
+    --bg2:#0f0f10;
+    --gold:#d9a441;
+    --gold-bright:#f4c45e;
+    --line:#3a3a3a;
+    --line-active:#f4c45e;
+    --text:#f2f2f2;
+    --muted:#9a9a9a;
+    --live:#ff4747;
+    --win:#4ad07f;
+    --card:#1f1f22;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:radial-gradient(ellipse at center, #2a2118 0%, var(--bg) 45%, var(--bg2) 100%);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow:hidden;
+  }
+  /* ---- Top bar ---- */
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:30;
+    display:flex;align-items:center;gap:10px;
+    padding:10px 14px;
+    background:linear-gradient(180deg, rgba(15,15,16,.92), rgba(15,15,16,0));
+    pointer-events:none;
+  }
+  header .title{
+    font-weight:800;letter-spacing:.5px;font-size:15px;pointer-events:auto;
+  }
+  header .title small{display:block;font-weight:500;color:var(--muted);font-size:10.5px;letter-spacing:.3px;}
+  header .spacer{flex:1;}
+  .pill{
+    pointer-events:auto;
+    display:inline-flex;align-items:center;gap:6px;
+    background:var(--card);border:1px solid #2e2e30;border-radius:999px;
+    padding:6px 11px;font-size:11.5px;color:var(--muted);cursor:pointer;
+    transition:border-color .2s, color .2s;
+  }
+  .pill:hover{border-color:var(--gold);color:var(--text);}
+  .pill.live-on{color:#fff;border-color:#3a3a3a;}
+  .dot{width:8px;height:8px;border-radius:50%;background:#555;flex:none;}
+  .dot.on{background:var(--live);box-shadow:0 0 8px var(--live);animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .status{font-size:11px;color:var(--muted);pointer-events:auto;}
+  .status b{color:var(--gold-bright);font-weight:600;}
+
+  /* ---- Stage / SVG ---- */
+  #stage{position:fixed;inset:0;touch-action:none;}
+  svg{width:100%;height:100%;display:block;}
+  .conn{stroke:var(--line);stroke-width:1.4;fill:none;opacity:.7;}
+  .conn.adv{stroke:var(--line-active);stroke-width:2;opacity:.95;filter:drop-shadow(0 0 3px rgba(244,196,94,.5));}
+  .node{cursor:pointer;}
+  .node-bg{fill:#101012;stroke:#333;stroke-width:1.5;transition:stroke .2s;}
+  .node:hover .node-bg{stroke:var(--gold-bright);}
+  .node.winner .node-bg{stroke:var(--win);}
+  .node.live .node-bg{stroke:var(--live);}
+  .node.empty .node-bg{fill:#161618;stroke:#262626;}
+  .flag{font-size:20px;}
+  .abbr{fill:var(--text);font-size:8.5px;font-weight:700;text-anchor:middle;letter-spacing:.3px;}
+  .score{fill:var(--gold-bright);font-size:9px;font-weight:800;text-anchor:middle;}
+  .node.dim{opacity:.42;}
+  .livebadge{fill:var(--live);}
+
+  /* center trophy */
+  .trophy{font-size:46px;text-anchor:middle;dominant-baseline:central;}
+  .champ-label{fill:var(--gold-bright);font-size:11px;font-weight:800;text-anchor:middle;letter-spacing:1px;}
+  .ring{fill:none;stroke:#2c2c2c;stroke-width:1;}
+
+  /* ---- Bottom sheet / detail ---- */
+  #sheet{
+    position:fixed;left:0;right:0;bottom:0;z-index:40;
+    background:linear-gradient(180deg,#1b1b1e,#141416);
+    border-top:1px solid #2e2e30;
+    border-radius:18px 18px 0 0;
+    transform:translateY(110%);
+    transition:transform .32s cubic-bezier(.22,1,.36,1);
+    max-height:62vh;overflow:auto;
+    box-shadow:0 -16px 40px rgba(0,0,0,.55);
+    padding:14px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  #sheet.open{transform:translateY(0);}
+  #sheet .grab{width:38px;height:4px;border-radius:3px;background:#3a3a3a;margin:2px auto 12px;}
+  #sheet h2{margin:0 0 2px;font-size:16px;}
+  #sheet .sub{color:var(--muted);font-size:12px;margin-bottom:12px;}
+  .match-row{
+    display:flex;align-items:center;gap:10px;
+    background:var(--card);border:1px solid #2a2a2c;border-radius:12px;
+    padding:10px 12px;margin-bottom:8px;
+  }
+  .match-row .side{display:flex;align-items:center;gap:8px;flex:1;min-width:0;}
+  .match-row .side.away{flex-direction:row-reverse;text-align:right;}
+  .match-row .nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .match-row .fl{font-size:18px;flex:none;}
+  .match-row .sc{
+    font-size:16px;font-weight:800;min-width:54px;text-align:center;color:var(--gold-bright);
+  }
+  .match-row .sc small{display:block;font-size:9px;font-weight:600;color:var(--muted);letter-spacing:.5px;}
+  .match-row.is-live{border-color:var(--live);}
+  .match-row .sc.is-live{color:var(--live);}
+  .empty-note{color:var(--muted);font-size:12.5px;text-align:center;padding:16px;}
+
+  /* loading splash */
+  #boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:50;background:var(--bg2);transition:opacity .5s;}
+  #boot .t{font-size:42px;margin-bottom:10px;}
+  #boot .l{color:var(--muted);font-size:13px;}
+  #boot.hide{opacity:0;pointer-events:none;}
+
+  .toast{
+    position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:60;
+    background:#262629;border:1px solid #3a3a3a;color:#eee;
+    padding:9px 15px;border-radius:999px;font-size:12.5px;
+    opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;
+  }
+  .toast.show{opacity:1;}
+  @media (max-width:480px){ header .title{font-size:13px;} .pill{padding:5px 9px;font-size:11px;} }
+</style>
+</head>
+<body>
+  <div id="boot"><div class="t">🏆</div><div class="l">WK-schema laden…</div></div>
+
+  <header>
+    <div class="title">WK&nbsp;BRACKET <small id="seasonLbl">FIFA World Cup · live</small></div>
+    <div class="spacer"></div>
+    <div class="status" id="status">—</div>
+    <div class="pill" id="liveBtn" title="Automatisch verversen"><span class="dot" id="liveDot"></span><span id="liveTxt">Live uit</span></div>
+    <div class="pill" id="refreshBtn" title="Nu verversen">↻</div>
+  </header>
+
+  <div id="stage">
+    <svg id="svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div id="sheet">
+    <div class="grab"></div>
+    <h2 id="sheetTitle">Wedstrijden</h2>
+    <div class="sub" id="sheetSub"></div>
+    <div id="sheetBody"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* =========================================================================
+   WK Bracket — interactieve, live-actualiserende web-app
+   Databron: TheSportsDB gratis API (FIFA World Cup, league 4429)
+   Werkt volledig offline met ingebouwde seed-data als er geen net is.
+   ========================================================================= */
+
+// ---------- 1. Landen: naam -> ISO-code (voor vlag-emoji) ----------
+const ISO = {
+  "Germany":"DE","Brazil":"BR","Japan":"JP","Côte d'Ivoire":"CI","Ivory Coast":"CI",
+  "Norway":"NO","Mexico":"MX","Ecuador":"EC","England":"ENG","DR Congo":"CD",
+  "Congo DR":"CD","Argentina":"AR","Cape Verde":"CV","Cabo Verde":"CV","Australia":"AU",
+  "Egypt":"EG","Switzerland":"CH","Algeria":"DZ","Colombia":"CO","Ghana":"GH",
+  "Senegal":"SN","Belgium":"BE","Bosnia and Herzegovina":"BA","Bosnia":"BA",
+  "United States":"US","USA":"US","Austria":"AT","Spain":"ES","Croatia":"HR",
+  "Portugal":"PT","Morocco":"MA","Netherlands":"NL","Holland":"NL","Canada":"CA",
+  "South Africa":"ZA","Sweden":"SE","France":"FR","Paraguay":"PY",
+  // extra veelvoorkomende WK-landen (voor live data die afwijkt van seed)
+  "Uruguay":"UY","Italy":"IT","Poland":"PL","Denmark":"DK","Wales":"GB-WLS",
+  "Scotland":"SCT","Iran":"IR","Saudi Arabia":"SA","Qatar":"QA","South Korea":"KR",
+  "Korea Republic":"KR","Tunisia":"TN","Nigeria":"NG","Cameroon":"CM","Serbia":"RS",
+  "Costa Rica":"CR","Panama":"PA","Peru":"PE","Chile":"CL","Jamaica":"JM",
+  "New Zealand":"NZ","Curaçao":"CW","Haiti":"HT","Jordan":"JO","Uzbekistan":"UZ"
+};
+
+const FLAG_OVERRIDE = {
+  "ENG":"🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+  "SCT":"🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+  "GB-WLS":"🏴\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}"
+};
+
+// ISO alpha-2 -> regional-indicator emoji
+function flagFor(name){
+  const code = ISO[name];
+  if(!code) return "⚽";
+  if(FLAG_OVERRIDE[code]) return FLAG_OVERRIDE[code];
+  if(code.length!==2) return "⚽";
+  const A=0x1F1E6;
+  return String.fromCodePoint(A + code.charCodeAt(0)-65, A + code.charCodeAt(1)-65);
+}
+function abbr(name){
+  const code = ISO[name];
+  if(code && /^[A-Z]{2,3}$/.test(code)) return code.slice(0,3);
+  return name.slice(0,3).toUpperCase();
+}
+
+// ---------- 2. Seed-bracket (Ronde van 32) — naar de poster ----------
+// Volgorde rond de cirkel; opeenvolgende paren (0,1)(2,3)… zijn één wedstrijd.
+const SEED_R32 = [
+  "Germany","Brazil","Japan","Côte d'Ivoire","Norway","Mexico","Ecuador","England",
+  "DR Congo","Argentina","Cape Verde","Australia","Egypt","Switzerland","Algeria","Colombia",
+  "Ghana","Senegal","Belgium","Bosnia and Herzegovina","United States","Austria","Spain","Croatia",
+  "Portugal","Morocco","Netherlands","Canada","South Africa","Sweden","France","Paraguay"
+];
+
+// ---------- 3. Naam-normalisatie voor het koppelen van live data ----------
+const NAME_ALIASES = {
+  "ivory coast":"Côte d'Ivoire","cote divoire":"Côte d'Ivoire","cote d ivoire":"Côte d'Ivoire",
+  "usa":"United States","united states of america":"United States","us":"United States",
+  "congo dr":"DR Congo","dr congo":"DR Congo","democratic republic of congo":"DR Congo",
+  "cabo verde":"Cape Verde","holland":"Netherlands","bosnia":"Bosnia and Herzegovina",
+  "korea republic":"South Korea","south korea":"South Korea"
+};
+function norm(s){
+  return (s||"").toLowerCase()
+    .normalize("NFD").replace(/[̀-ͯ]/g,"")
+    .replace(/[^a-z ]/g,"").trim().replace(/\s+/g," ");
+}
+function canonical(name){
+  const n = norm(name);
+  if(NAME_ALIASES[n]) return NAME_ALIASES[n];
+  // probeer exacte ISO-sleutel match
+  for(const k in ISO){ if(norm(k)===n) return k; }
+  return name;
+}
+
+// ---------- 4. State ----------
+const state = {
+  rounds: [],          // rounds[r] = array van slots {team, score, advanced, ...}
+  events: [],          // alle live events (genormaliseerd)
+  resultByPair: {},    // "teamA|teamB" -> {a,b, sa, sb, live, finished, ...}
+  lastUpdated: null,
+  online: false,
+  autoRefresh: false,
+  timer: null
+};
+
+const ROUND_NAMES = ["Ronde van 32","Achtste finale","Kwartfinale","Halve finale","Finale","Kampioen"];
+
+// ---------- 5. Live data ophalen (TheSportsDB) ----------
+const API_BASES = [
+  "https://www.thesportsdb.com/api/v1/json/3",
+  "https://www.thesportsdb.com/api/v1/json/123"
+];
+const LEAGUE_ID = 4429;          // FIFA World Cup
+const SEASONS = ["2026","2025"]; // probeer huidig WK, val terug op laatste
+
+async function fetchJSON(url){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), 9000);
+  try{
+    const r = await fetch(url, {signal:ctrl.signal});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+async function tryEndpoints(path){
+  for(const base of API_BASES){
+    try{ const d = await fetchJSON(base+path); if(d) return d; }
+    catch(e){ /* volgende base proberen */ }
+  }
+  return null;
+}
+
+function parseEvent(e){
+  const home = canonical(e.strHomeTeam);
+  const away = canonical(e.strAwayTeam);
+  const sh = e.intHomeScore===null||e.intHomeScore===undefined||e.intHomeScore==="" ? null : parseInt(e.intHomeScore,10);
+  const sa = e.intAwayScore===null||e.intAwayScore===undefined||e.intAwayScore==="" ? null : parseInt(e.intAwayScore,10);
+  const status = (e.strStatus||e.strProgress||"").trim();
+  const fin = /finish|ft|aet|pen|full ?time/i.test(status);
+  const live = !fin && /(1h|2h|ht|et|half|live|min|^\d|in play|q\d)/i.test(status);
+  return {
+    id:e.idEvent, home, away, sh, sa, status,
+    finished: fin, live,
+    date: e.dateEvent || "", time:(e.strTime||"").slice(0,5),
+    ts: e.strTimestamp || (e.dateEvent? e.dateEvent+"T"+(e.strTime||"00:00:00") : ""),
+    round: e.intRound || 0, raw:e
+  };
+}
+
+async function loadLive(){
+  setStatus("verbinden…");
+  let events = [];
+  // 1) volledig seizoen
+  for(const s of SEASONS){
+    const d = await tryEndpoints(`/eventsseason.php?id=${LEAGUE_ID}&s=${s}`);
+    if(d && d.events && d.events.length){ events = d.events; break; }
+  }
+  // 2) aanvullen met komende + recente wedstrijden (vangt live op)
+  const next = await tryEndpoints(`/eventsnextleague.php?id=${LEAGUE_ID}`);
+  const past = await tryEndpoints(`/eventspastleague.php?id=${LEAGUE_ID}`);
+  const merge = arr => { if(arr) for(const e of arr){ if(!events.some(x=>x.idEvent===e.idEvent)) events.push(e); } };
+  if(next) merge(next.events);
+  if(past) merge(past.events);
+
+  if(!events.length){
+    state.online = false;
+    setStatus("offline — seed-schema");
+    return false;
+  }
+  state.online = true;
+  state.events = events.map(parseEvent).filter(e=>e.home && e.away);
+  buildPairIndex();
+  state.lastUpdated = new Date();
+  return true;
+}
+
+function buildPairIndex(){
+  const idx = {};
+  for(const e of state.events){
+    if(e.sh===null && e.sa===null && !e.live) { /* nog geen data, toch indexeren voor tijd */ }
+    const key1 = e.home+"|"+e.away;
+    const key2 = e.away+"|"+e.home;
+    idx[key1] = {a:e.home,b:e.away,sa:e.sh,sb:e.sa,live:e.live,finished:e.finished,ev:e};
+    idx[key2] = {a:e.away,b:e.home,sa:e.sa,sb:e.sh,live:e.live,finished:e.finished,ev:e};
+  }
+  state.resultByPair = idx;
+}
+
+// ---------- 6. Bracket opbouwen + winnaars laten doorschuiven ----------
+function buildBracket(){
+  const rounds = [];
+  // ronde 0
+  rounds.push(SEED_R32.map(t=>({team:t, score:null, live:false, decided:false})));
+  // lege rondes t/m de kampioen: 16,8,4,2,1 (de laatste "1" = winnaar in het midden)
+  let n = SEED_R32.length/2;
+  while(n>=1){ rounds.push(Array.from({length:n},()=>({team:null,score:null,live:false,decided:false}))); n/=2; }
+
+  // resultaten toepassen + doorschuiven
+  for(let r=0; r<rounds.length-1; r++){
+    const cur = rounds[r], nxt = rounds[r+1];
+    for(let i=0;i<cur.length;i+=2){
+      const A = cur[i], B = cur[i+1];
+      const parent = nxt[i/2];
+      if(!A || !B || !parent) continue;
+      if(A.team && B.team){
+        const res = state.resultByPair[A.team+"|"+B.team];
+        if(res){
+          A.score = res.sa; B.score = res.sb;
+          A.live = B.live = res.live;
+          if(res.finished && res.sa!==null && res.sb!==null && res.sa!==res.sb){
+            const winner = res.sa>res.sb ? A.team : B.team;
+            parent.team = winner; parent.fromMatch = true;
+            A.decided = true; B.decided = true;
+          }
+        }
+      }
+    }
+  }
+  state.rounds = rounds;
+}
+
+// ---------- 7. Radiaal schema tekenen ----------
+const SVG_NS="http://www.w3.org/2000/svg";
+const CX=500, CY=500;
+const RING_R=[455, 360, 268, 182, 108, 0]; // straal per ronde (r0..r5/champ)
+function el(tag,attrs){ const e=document.createElementNS(SVG_NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); return e; }
+function ang(i,n){ return (i+0.5)/n*Math.PI*2 - Math.PI/2; } // start bovenaan
+function pos(r,i,n){ const a=ang(i,n); const R=RING_R[r]; return {x:CX+Math.cos(a)*R, y:CY+Math.sin(a)*R, a}; }
+
+function render(){
+  const svg = document.getElementById("svg");
+  svg.innerHTML="";
+
+  // sfeer-ringen
+  svg.appendChild(el("circle",{cx:CX,cy:CY,r:RING_R[0],class:"ring"}));
+  svg.appendChild(el("circle",{cx:CX,cy:CY,r:RING_R[2],class:"ring"}));
+
+  const rounds = state.rounds;
+  // connectoren eerst (achter de nodes)
+  for(let r=0;r<rounds.length-1;r++){
+    const cur=rounds[r], nxt=rounds[r+1];
+    for(let i=0;i<cur.length;i+=2){
+      const pA=pos(r,i,cur.length), pB=pos(r,i+1,cur.length);
+      const pP=pos(r+1, i/2, nxt.length);
+      const adv = nxt[i/2] && nxt[i/2].team && nxt[i/2].fromMatch;
+      [pA,pB].forEach(p=>{
+        const path = el("path",{d:`M${p.x.toFixed(1)},${p.y.toFixed(1)} L${pP.x.toFixed(1)},${pP.y.toFixed(1)}`, class:"conn"+(adv?" adv":"")});
+        svg.appendChild(path);
+      });
+    }
+  }
+
+  // centrum-beker
+  const champ = rounds[rounds.length-1][0];
+  svg.appendChild(el("circle",{cx:CX,cy:CY,r:66,fill:"url(#glow)"}));
+  const defs = el("defs",{});
+  defs.innerHTML = `<radialGradient id="glow"><stop offset="0%" stop-color="#5a4a22"/><stop offset="60%" stop-color="#2a2114"/><stop offset="100%" stop-color="#1a1a1a00"/></radialGradient>`;
+  svg.appendChild(defs);
+  const tro = el("text",{x:CX,y:CY-4,class:"trophy"}); tro.textContent="🏆";
+  tro.style.cursor="pointer"; tro.addEventListener("click",openAllMatches); svg.appendChild(tro);
+  if(champ && champ.team){
+    const cl=el("text",{x:CX,y:CY+34,class:"champ-label"}); cl.textContent=abbr(champ.team)+" "+flagFor(champ.team); svg.appendChild(cl);
+  }
+
+  // nodes per ronde
+  for(let r=0;r<rounds.length-1;r++){
+    const arr=rounds[r];
+    arr.forEach((slot,i)=>{
+      const p=pos(r,i,arr.length);
+      drawNode(svg, p, slot, r, i);
+    });
+  }
+}
+
+function drawNode(svg,p,slot,r,i){
+  const radius = r===0?23 : r===1?21 : 19;
+  const g = el("g",{class:"node "+(!slot.team?"empty ":"")+(slot.live?"live ":"")+(slot.decided&&!isWinnerSlot(r,i)?"dim ":"")});
+  g.appendChild(el("circle",{cx:p.x,cy:p.y,r:radius,class:"node-bg"}));
+  if(slot.team){
+    const fl=el("text",{x:p.x,y:p.y-(slot.score!==null?5:1),class:"flag","text-anchor":"middle","dominant-baseline":"central"});
+    fl.textContent=flagFor(slot.team); g.appendChild(fl);
+    if(slot.score!==null){
+      const sc=el("text",{x:p.x,y:p.y+12,class:"score"}); sc.textContent=slot.score; g.appendChild(sc);
+    } else {
+      const ab=el("text",{x:p.x,y:p.y+13,class:"abbr"}); ab.textContent=abbr(slot.team); g.appendChild(ab);
+    }
+    if(slot.live){
+      g.appendChild(el("circle",{cx:p.x+radius-3,cy:p.y-radius+3,r:4,class:"livebadge"}));
+    }
+    g.style.cursor="pointer";
+    g.addEventListener("click",()=>openTeam(slot.team));
+  } else {
+    const q=el("text",{x:p.x,y:p.y,class:"abbr",fill:"#444","dominant-baseline":"central"}); q.textContent="?"; g.appendChild(q);
+  }
+  svg.appendChild(g);
+}
+function isWinnerSlot(){ return false; }
+
+// ---------- 8. Detail-sheet ----------
+const sheet=document.getElementById("sheet");
+function openSheet(title,sub,html){
+  document.getElementById("sheetTitle").textContent=title;
+  document.getElementById("sheetSub").textContent=sub||"";
+  document.getElementById("sheetBody").innerHTML=html;
+  sheet.classList.add("open");
+}
+document.getElementById("stage").addEventListener("click",e=>{
+  // klik op lege achtergrond sluit sheet
+  if(e.target.id==="svg"||e.target.tagName==="svg") sheet.classList.remove("open");
+});
+sheet.querySelector(".grab").addEventListener("click",()=>sheet.classList.remove("open"));
+
+function matchRowHTML(ev){
+  const live=ev.live, fin=ev.finished;
+  const sh=ev.sh===null?"–":ev.sh, sa=ev.sa===null?"–":ev.sa;
+  const tag = live?'<small style="color:var(--live)">LIVE '+(ev.status||"")+'</small>'
+            : fin?'<small>EINDE</small>'
+            : '<small>'+(ev.date?fmtDate(ev.date):"")+(ev.time?" "+ev.time:"")+'</small>';
+  return `<div class="match-row ${live?'is-live':''}">
+    <div class="side home"><span class="fl">${flagFor(ev.home)}</span><span class="nm">${ev.home}</span></div>
+    <div class="sc ${live?'is-live':''}">${sh} : ${sa}${tag}</div>
+    <div class="side away"><span class="fl">${flagFor(ev.away)}</span><span class="nm">${ev.away}</span></div>
+  </div>`;
+}
+
+function openTeam(team){
+  const evs = state.events.filter(e=>e.home===team||e.away===team)
+    .sort((a,b)=>(a.ts||"").localeCompare(b.ts||""));
+  if(!evs.length){
+    openSheet(flagFor(team)+" "+team, "Geen live wedstrijddata gevonden",
+      `<div class="empty-note">Nog geen online wedstrijden voor dit land beschikbaar.<br>Het schema toont de seed-opstelling; zodra de API resultaten geeft, schuift de winnaar automatisch door.</div>`);
+    return;
+  }
+  openSheet(flagFor(team)+" "+team, evs.length+" wedstrijd(en) · live via internet",
+    evs.map(matchRowHTML).join(""));
+}
+
+function openAllMatches(){
+  const evs=[...state.events].sort((a,b)=>(a.ts||"").localeCompare(b.ts||""));
+  const live=evs.filter(e=>e.live), upcoming=evs.filter(e=>!e.live&&!e.finished), done=evs.filter(e=>e.finished);
+  let html="";
+  if(live.length) html+="<div class='sub' style='margin:4px 0 6px;color:var(--live)'>● LIVE</div>"+live.map(matchRowHTML).join("");
+  if(upcoming.length) html+="<div class='sub' style='margin:10px 0 6px'>Komende wedstrijden</div>"+upcoming.slice(0,12).map(matchRowHTML).join("");
+  if(done.length) html+="<div class='sub' style='margin:10px 0 6px'>Recente uitslagen</div>"+done.slice(-12).reverse().map(matchRowHTML).join("");
+  if(!html) html=`<div class="empty-note">Geen online wedstrijddata beschikbaar.<br>Controleer je internetverbinding en tik op ↻.</div>`;
+  openSheet("Wedstrijden", (state.online?"Live via TheSportsDB":"Offline — seed-data"), html);
+}
+
+// ---------- 9. UI helpers ----------
+function fmtDate(d){ try{ const x=new Date(d+"T12:00:00"); return x.toLocaleDateString("nl-BE",{day:"numeric",month:"short"}); }catch(e){ return d; } }
+function setStatus(txt){ document.getElementById("status").innerHTML=txt; }
+function updatedLabel(){
+  if(!state.lastUpdated){ setStatus(state.online?"":"offline"); return; }
+  const t=state.lastUpdated.toLocaleTimeString("nl-BE",{hour:"2-digit",minute:"2-digit"});
+  const liveN=state.events.filter(e=>e.live).length;
+  setStatus((liveN?`<b>${liveN} live</b> · `:"")+`bijgewerkt ${t}`);
+}
+let toastT;
+function toast(msg){
+  const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2200);
+}
+
+// ---------- 10. Verversen + auto-refresh ----------
+async function refresh(showToast){
+  document.getElementById("refreshBtn").style.opacity=.4;
+  try{
+    const ok = await loadLive();
+    buildBracket(); render(); updatedLabel();
+    if(showToast) toast(ok? "Bijgewerkt via internet ✓" : "Geen verbinding — seed-schema getoond");
+  }catch(e){
+    state.online=false; buildBracket(); render();
+    setStatus("offline — seed-schema");
+    if(showToast) toast("Offline — seed-schema getoond");
+  }finally{
+    document.getElementById("refreshBtn").style.opacity=1;
+  }
+}
+function setAuto(on){
+  state.autoRefresh=on;
+  const dot=document.getElementById("liveDot"), txt=document.getElementById("liveTxt"), btn=document.getElementById("liveBtn");
+  dot.classList.toggle("on",on); txt.textContent=on?"Live aan":"Live uit"; btn.classList.toggle("live-on",on);
+  if(state.timer){ clearInterval(state.timer); state.timer=null; }
+  if(on){ state.timer=setInterval(()=>refresh(false), 60000); toast("Auto-verversen elke 60s"); refresh(false); }
+}
+
+document.getElementById("refreshBtn").addEventListener("click",()=>refresh(true));
+document.getElementById("liveBtn").addEventListener("click",()=>setAuto(!state.autoRefresh));
+
+// ---------- 11. Start ----------
+(async function init(){
+  buildBracket(); render();            // toon meteen seed-schema
+  await refresh(false);                 // probeer internet
+  document.getElementById("boot").classList.add("hide");
+  setTimeout(()=>document.getElementById("boot").remove(),600);
+})();
+
+// re-render bij draaien/resize is niet nodig (SVG schaalt), maar herpositioneer sheet
+window.addEventListener("resize",()=>{});
+</script>
+</body>
+</html>
