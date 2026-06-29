@@ -1,8 +1,15 @@
 # 🏆 WK Bracket — Live
 
+**▶️ Live website:** https://raw.githack.com/kristofschool/Wieiswie/main/WorldCupBracket/index.html
+
 Een interactieve, cirkelvormige weergave van het FIFA WK-knockoutschema (naar de
 poster met de 32 landen rond de wereldbeker) die zijn informatie **live via
 internet actualiseert**.
+
+> De link hierboven serveert dit bestand via een CDN (githack) als echte
+> webpagina, zodat de live data-ophaal werkt. Wil je liever een `github.io`-URL?
+> Zet dan eenmalig **Settings → Pages → Source: GitHub Actions** aan; daarna
+> kan een deploy-workflow automatisch publiceren.
 
 ![schema](preview.png)
 
